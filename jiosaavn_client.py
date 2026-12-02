@@ -13,6 +13,11 @@ def _extract_raw_items(payload: Any) -> list[dict[str, Any]]:
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, dict)]
     if isinstance(payload, dict):
+        data = payload.get("data")
+        if isinstance(data, dict):
+            nested = data.get("results") or data.get("songs") or data.get("items") or []
+            if isinstance(nested, list):
+                return [item for item in nested if isinstance(item, dict)]
         nested = (
             payload.get("results")
             or payload.get("data")
@@ -39,11 +44,16 @@ def _fetch_endpoint(base_url: str, path: str, query: str) -> list[dict[str, Any]
 
 @lru_cache(maxsize=512)
 def _cached_search_page(base_url: str, query: str) -> tuple[dict[str, Any], ...]:
-    """Cache merged /result/ and /song/ pages for one query."""
+    """Cache one or more provider search pages for one query."""
+    paths = (
+        ("/api/search/songs",)
+        if "bycomsolutions.com" in base_url
+        else ("/result/", "/song/")
+    )
     with ThreadPoolExecutor(max_workers=2) as executor:
         pages = list(executor.map(
             lambda path: _fetch_endpoint(base_url, path, query),
-            ("/result/", "/song/"),
+            paths,
         ))
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -71,7 +81,7 @@ class JioSaavnClient:
 
     def __init__(self, base_url: str | None = None):
         self.base_url = (base_url or os.getenv(
-            "JIOSAAVN_API_URL", "https://saavnapi-nine.vercel.app"
+            "JIOSAAVN_API_URL", "https://saavn.bycomsolutions.com"
         )).rstrip("/")
 
     @staticmethod
@@ -87,6 +97,8 @@ class JioSaavnClient:
             or item.get("primaryArtists")
             or ""
         )
+        if isinstance(singers, dict):
+            singers = singers.get("primary") or singers.get("all") or []
         if isinstance(singers, list):
             return ", ".join(
                 str(a.get("name", a)) if isinstance(a, dict) else str(a)
@@ -117,6 +129,14 @@ class JioSaavnClient:
             images = images[-1] if images else ""
         if isinstance(images, dict):
             images = images.get("url", "")
+        album_value = item.get("album") or item.get("album_name") or ""
+        if isinstance(album_value, dict):
+            album_value = album_value.get("name") or ""
+        downloads = item.get("downloadUrl") or item.get("download_url") or []
+        if isinstance(downloads, list) and downloads:
+            best_download = downloads[-1]
+            if isinstance(best_download, dict):
+                downloads = best_download.get("url") or ""
         stream_url = (
             item.get("media_url")
             or item.get("vlink")
@@ -124,11 +144,12 @@ class JioSaavnClient:
             or item.get("url")
             or item.get("stream_url")
             or item.get("download_url")
+            or downloads
             or ""
         )
         title = str(item.get("title") or item.get("song") or item.get("name") or "Unknown song").strip()
         artists = cls._artist_names(item).strip()
-        album = str(item.get("album") or item.get("album_name") or "").strip()
+        album = str(album_value).strip()
         cast = str(
             item.get("starring")
             or item.get("actors")
