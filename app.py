@@ -2822,7 +2822,7 @@ def expand_recommendation_queue() -> None:
             local_user_id,
             data,
             preferred_track_ids,
-            exclude_items=[playing, *existing queue] if queue_seed_changed else [playing],
+            exclude_items=[playing, *existing_queue] if queue_seed_changed else [playing],
         )
     except Exception as exc:
         queue_status = st.session_state.setdefault("jio_queue_status", {})
