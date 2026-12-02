@@ -141,10 +141,10 @@ class JioSaavnClient:
             item.get("media_url")
             or item.get("vlink")
             or item.get("media_preview_url")
-            or item.get("url")
             or item.get("stream_url")
-            or item.get("download_url")
             or downloads
+            or item.get("download_url")
+            or item.get("url")
             or ""
         )
         title = str(item.get("title") or item.get("song") or item.get("name") or "Unknown song").strip()
