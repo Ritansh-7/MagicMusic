@@ -168,9 +168,27 @@ export default function Home() {
     }
   }
 
+  async function resolvePlayableTrack(track: Track): Promise<Track> {
+    const url = String(track.stream_url || "");
+    const looksLikeAudio = /(?:saavncdn\.com|\.mp3(?:$|\?)|\.mp4(?:$|\?)|\.m4a(?:$|\?)|\.aac(?:$|\?))/i.test(url);
+    if (looksLikeAudio) return track;
+    const searchText = [track.title, track.artists].filter(Boolean).join(" ").trim();
+    if (!searchText) return track;
+    try {
+      const response = await fetch(apiUrl(`/v1/search?q=${encodeURIComponent(searchText)}&limit=8`));
+      if (!response.ok) return track;
+      const items: Track[] = (await response.json()).items || [];
+      const title = String(track.title || "").toLowerCase();
+      return items.find(item => String(item.title || "").toLowerCase() === title) || items[0] || track;
+    } catch {
+      return track;
+    }
+  }
+
   async function play(track: Track) {
-    setNow(track);
-    setRecent(current => [track, ...current.filter(item => (item.song_id || item.title) !== (track.song_id || track.title))].slice(0, 20));
+    const playableTrack = await resolvePlayableTrack(track);
+    setNow(playableTrack);
+    setRecent(current => [playableTrack, ...current.filter(item => (item.song_id || item.title) !== (playableTrack.song_id || playableTrack.title))].slice(0, 20));
     if (!token) return;
     setRecommendationLoading(true);
     try {
@@ -178,11 +196,11 @@ export default function Home() {
       const response = await fetch(apiUrl("/v1/recommendations"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ seed: track, limit: 28, exclude_ids: excludeIds }),
+        body: JSON.stringify({ seed: playableTrack, limit: 28, exclude_ids: excludeIds }),
       });
       if (response.ok) {
         const items: Track[] = (await response.json()).items || [];
-        const seedKey = String(track.song_id || track.title || "").toLowerCase();
+        const seedKey = String(playableTrack.song_id || playableTrack.title || "").toLowerCase();
         setQueue(items.filter(item => String(item.song_id || item.title || "").toLowerCase() !== seedKey).slice(0, 28));
       }
     } catch {
@@ -193,7 +211,7 @@ export default function Home() {
     void fetch(apiUrl("/v1/events"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ event_type: "play", track_id: track.song_id || track.title, payload: track }),
+      body: JSON.stringify({ event_type: "play", track_id: playableTrack.song_id || playableTrack.title, payload: playableTrack }),
     }).catch(() => undefined);
   }
 
