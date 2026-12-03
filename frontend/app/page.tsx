@@ -187,6 +187,10 @@ export default function Home() {
 
   async function play(track: Track) {
     const playableTrack = await resolvePlayableTrack(track);
+    if (!playableTrack.stream_url) {
+      setHomeError("This track is available in the catalog, but its audio provider is temporarily unavailable. Please try again shortly.");
+      return;
+    }
     setNow(playableTrack);
     setRecent(current => [playableTrack, ...current.filter(item => (item.song_id || item.title) !== (playableTrack.song_id || playableTrack.title))].slice(0, 20));
     if (!token) return;

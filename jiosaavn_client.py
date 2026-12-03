@@ -80,9 +80,14 @@ class JioSaavnClient:
     """
 
     def __init__(self, base_url: str | None = None):
-        self.base_url = (base_url or os.getenv(
-            "JIOSAAVN_API_URL", "https://saavn.bycomsolutions.com"
-        )).rstrip("/")
+        configured = base_url or os.getenv("JIOSAAVN_API_URL", "https://saavn.bycomsolutions.com")
+        configured_urls = os.getenv("JIOSAAVN_API_URLS", "")
+        self.base_urls = tuple(dict.fromkeys(
+            url.strip().rstrip("/")
+            for url in f"{configured},{configured_urls}".split(",")
+            if url.strip()
+        ))
+        self.base_url = self.base_urls[0]
 
     @staticmethod
     def _artist_names(item: dict[str, Any]) -> str:
@@ -384,4 +389,8 @@ class JioSaavnClient:
         query = (query or "").strip()
         if not query:
             return []
-        return list(_cached_search_page(self.base_url, query)[:limit])
+        for base_url in self.base_urls:
+            items = list(_cached_search_page(base_url, query)[:limit])
+            if items:
+                return items
+        return []
