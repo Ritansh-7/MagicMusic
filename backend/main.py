@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -123,7 +124,47 @@ def _key(prefix: str, value: str) -> str:
 
 
 def _search(query: str, limit: int) -> list[dict]:
-    return client.search_direct(query, limit=min(max(limit, 1), 40))
+    requested = min(max(limit, 1), 40)
+    live_items = client.search(query, limit=requested)
+    if live_items:
+        return live_items
+    return _catalog_search(query, requested)
+
+
+def _catalog_search(query: str, limit: int) -> list[dict]:
+    """Search the bundled catalog when the external provider is unavailable."""
+    if catalog.empty:
+        return []
+    terms = [token for token in re.sub(r"[^a-z0-9]+", " ", query.casefold()).split() if token]
+    if not terms:
+        return []
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for _, row in catalog.iterrows():
+        title = str(row.get("track_name", ""))
+        artists = str(row.get("artists", ""))
+        album = str(row.get("album_name", ""))
+        genre = str(row.get("track_genre", ""))
+        haystack = re.sub(r"[^a-z0-9]+", " ", f"{title} {artists} {album} {genre}".casefold())
+        hay_tokens = set(haystack.split())
+        matched = sum(token in hay_tokens for token in terms)
+        if matched == 0:
+            continue
+        exact_title = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
+        score = matched * 10 + (30 if " ".join(terms) in exact_title else 0)
+        scored.append((score, {
+            "song_id": str(row.get("track_id", "")),
+            "title": title,
+            "artists": artists,
+            "album": album,
+            "track_genre": genre,
+            "image_url": str(row.get("image_url", "")),
+            "stream_url": "",
+            "stream_format": "",
+            "duration_ms": int(float(row.get("duration_ms", 0) or 0)),
+            "recommendation_reason": "Matched from the CozyBeats catalog",
+        }))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored[:limit]]
 
 
 def _track_identity(item: dict[str, Any]) -> str:
@@ -374,7 +415,8 @@ async def home(user: dict[str, str] = Depends(current_user)):
 async def search(q: str = Query(min_length=1, max_length=160), limit: int = Query(default=20, ge=1, le=50)):
     key = _key("search", f"{q.casefold()}:{limit}")
     cached = cache.get_json(key)
-    if cached is not None:
+    # Never keep an outage/provider failure cached as a successful empty search.
+    if cached:
         return {"items": cached, "cached": True}
     items = await run_in_threadpool(_search, q, limit)
     cache.set_json(key, items, ttl=600)
