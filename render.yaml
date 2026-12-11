@@ -10,7 +10,7 @@ services:
       - key: TUNEMATCH_ADMIN_EMAIL
         sync: false
       - key: JIOSAAVN_API_URL
-        value: https://saavn.bycomsolutions.com
+        value: https://saavn.bycomsolutions.com,https://saavn.sumit.co
       - key: DATABASE_URL
         sync: false
   # Vercel's NEXT_PUBLIC_API_URL must point to this FastAPI service.
@@ -29,4 +29,4 @@ services:
       - key: COZYBEATS_ALLOWED_ORIGINS
         value: https://cozybeats.vercel.app
       - key: JIOSAAVN_API_URL
-        value: https://saavn.bycomsolutions.com
+        value: https://saavn.bycomsolutions.com,https://saavn.sumit.co

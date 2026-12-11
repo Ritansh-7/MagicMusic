@@ -30,34 +30,44 @@ def _extract_raw_items(payload: Any) -> list[dict[str, Any]]:
 
 
 def _fetch_endpoint(base_url: str, path: str, query: str) -> list[dict[str, Any]]:
-    try:
-        response = requests.get(
-            f"{base_url}{path}",
-            params={"query": query, "lyrics": "false"},
-            timeout=3.5,
-        )
-        response.raise_for_status()
-        return _extract_raw_items(response.json())
-    except (requests.RequestException, ValueError):
-        return []
+    # Public mirrors are intermittent (500s, HTML error pages, timeouts), so
+    # retry once before giving up. 4xx responses are permanent and skip retry.
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                f"{base_url}{path}",
+                params={"query": query, "lyrics": "false", "limit": "100"},
+                timeout=3.5,
+            )
+            response.raise_for_status()
+            return _extract_raw_items(response.json())
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 0
+            if status < 500 or attempt:
+                return []
+        except (requests.RequestException, ValueError):
+            if attempt:
+                return []
+    return []
 
 
 @lru_cache(maxsize=512)
 def _cached_search_page(base_url: str, query: str) -> tuple[dict[str, Any], ...]:
     """Cache one or more provider search pages for one query."""
-    paths = (
-        ("/api/search/songs",)
-        if "bycomsolutions.com" in base_url
-        else ("/result/", "/song/")
-    )
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        pages = list(executor.map(
-            lambda path: _fetch_endpoint(base_url, path, query),
-            paths,
-        ))
+    # API-style mirrors (sumitkolhe jiosaavn-api and forks) serve
+    # /api/search/songs; older proxies expose /result/ and /song/. Try the API
+    # route first — the legacy routes can hang for seconds on API hosts, so
+    # they only run as a fallback when the API route returns nothing.
+    raw_pages = [_fetch_endpoint(base_url, "/api/search/songs", query)]
+    if not raw_pages[0]:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            raw_pages = list(executor.map(
+                lambda path: _fetch_endpoint(base_url, path, query),
+                ("/result/", "/song/"),
+            ))
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for raw_items in pages:
+    for raw_items in raw_pages:
         for item in raw_items:
             key = str(item.get("id") or item.get("songid") or item.get("song_id") or "") or (
                 f"{item.get('title') or item.get('song') or item.get('name')}|{item.get('singers') or item.get('primaryArtists') or ''}"
@@ -80,7 +90,10 @@ class JioSaavnClient:
     """
 
     def __init__(self, base_url: str | None = None):
-        configured = base_url or os.getenv("JIOSAAVN_API_URL", "https://saavn.bycomsolutions.com")
+        configured = base_url or os.getenv(
+            "JIOSAAVN_API_URL",
+            "https://saavn.bycomsolutions.com,https://saavn.sumit.co",
+        )
         configured_urls = os.getenv("JIOSAAVN_API_URLS", "")
         self.base_urls = tuple(dict.fromkeys(
             url.strip().rstrip("/")

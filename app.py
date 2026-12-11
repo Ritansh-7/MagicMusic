@@ -561,9 +561,18 @@ def enrich_live_items(items: list[dict], *, classify_with_llm: bool = False) -> 
             best_score = 0.0
             for candidate in live_title_lookup:
                 candidate_title = candidate["title"]
-                score = SequenceMatcher(None, title, candidate_title).ratio()
-                if title in candidate_title or candidate_title in title:
-                    score = max(score, 0.82)
+                substring_hit = title in candidate_title or candidate_title in title
+                matcher = SequenceMatcher(None, title, candidate_title)
+                # real_quick_ratio() is a cheap upper bound on ratio(); when it
+                # can't reach the acceptance threshold the full comparison is
+                # guaranteed to fail, so skip it (this loop runs per live result
+                # against the whole catalog and dominates search latency).
+                fuzzy_score = (
+                    matcher.ratio()
+                    if matcher.real_quick_ratio() >= 0.72
+                    else 0.0
+                )
+                score = max(fuzzy_score, 0.82) if substring_hit else fuzzy_score
                 if score > best_score:
                     best_score = score
                     title_match = candidate
