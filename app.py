@@ -2339,23 +2339,26 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+def _commit_search() -> None:
+    st.session_state["active_search_query"] = st.session_state.get("global_search_input", "").strip()
+
+
 st.session_state.setdefault("active_search_query", "")
-with st.form("global_search_form", border=False):
-    search_input, search_action = st.columns([6, 1], vertical_alignment="bottom")
-    with search_input:
-        typed_search_query = st.text_input(
-            "Search songs, artists, albums, or genres",
-            placeholder="What do you want to listen to?",
-            key="global_search_input",
-        )
-    with search_action:
-        submitted_search = st.form_submit_button(
-            "Search",
-            icon=":material/search:",
-            width="stretch",
-        )
-if submitted_search:
-    st.session_state["active_search_query"] = typed_search_query.strip()
+search_input, search_action = st.columns([6, 1], vertical_alignment="bottom")
+with search_input:
+    st.text_input(
+        "Search songs, artists, albums, or genres",
+        placeholder="What do you want to listen to?",
+        key="global_search_input",
+        on_change=_commit_search,
+    )
+with search_action:
+    st.button(
+        "Search",
+        icon=":material/search:",
+        width="stretch",
+        on_click=_commit_search,
+    )
 search_query = st.session_state.get("active_search_query", "")
 
 # Personalization is learned from plays, likes, imported history, and the
