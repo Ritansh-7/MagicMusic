@@ -33,12 +33,12 @@ services:
   # Self-hosted JioSaavn catalog API (open-source sumitkolhe/jiosaavn-api).
   # Runs on Bun inside Render's native Node environment — no Docker. This
   # gives low-latency search/metadata instead of relying on flaky public
-  # mirrors. Use the starter plan: free instances sleep after inactivity and
-  # the cold start would add ~50s to the first music request.
+  # mirrors. Free plan sleeps after ~15 min idle (first request after a quiet
+  # period waits for a cold start); upgrade to starter to keep it always warm.
   - type: web
     name: jiosaavn-api
     runtime: node
     repo: https://github.com/sumitkolhe/jiosaavn-api
-    plan: starter
+    plan: free
     buildCommand: curl -fsSL https://bun.sh/install | bash && $HOME/.bun/bin/bun install
     startCommand: $HOME/.bun/bin/bun src/server.ts
