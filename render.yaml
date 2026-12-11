@@ -10,7 +10,7 @@ services:
       - key: TUNEMATCH_ADMIN_EMAIL
         sync: false
       - key: JIOSAAVN_API_URL
-        value: https://jiosaavn-api.onrender.com,https://saavn.bycomsolutions.com,https://saavn.sumit.co
+        value: https://saavn.bycomsolutions.com,https://saavn.sumit.co
       - key: DATABASE_URL
         sync: false
   # Vercel's NEXT_PUBLIC_API_URL must point to this FastAPI service.
@@ -29,16 +29,4 @@ services:
       - key: COZYBEATS_ALLOWED_ORIGINS
         value: https://cozybeats.vercel.app
       - key: JIOSAAVN_API_URL
-        value: https://jiosaavn-api.onrender.com,https://saavn.bycomsolutions.com,https://saavn.sumit.co
-  # Self-hosted JioSaavn catalog API (open-source sumitkolhe/jiosaavn-api).
-  # Runs on Bun inside Render's native Node environment — no Docker. This
-  # gives low-latency search/metadata instead of relying on flaky public
-  # mirrors. Free plan sleeps after ~15 min idle (first request after a quiet
-  # period waits for a cold start); upgrade to starter to keep it always warm.
-  - type: web
-    name: jiosaavn-api
-    runtime: node
-    repo: https://github.com/sumitkolhe/jiosaavn-api
-    plan: free
-    buildCommand: curl -fsSL https://bun.sh/install | bash && $HOME/.bun/bin/bun install
-    startCommand: $HOME/.bun/bin/bun src/server.ts
+        value: https://saavn.bycomsolutions.com,https://saavn.sumit.co
